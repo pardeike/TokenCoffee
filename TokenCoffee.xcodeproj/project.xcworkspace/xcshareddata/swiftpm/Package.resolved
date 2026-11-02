@@ -1,0 +1,15 @@
+{
+  "originHash" : "2cf9dbb3bafc46132ed660d52e50dee3135a9926da41dea7ae8e8f66b9a99a0e",
+  "pins" : [
+    {
+      "identity" : "tokenespresso",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/pardeike/TokenEspresso.git",
+      "state" : {
+        "revision" : "ea004a40b751c45d7e29897b542604f6c9747fe4",
+        "version" : "1.0.0"
+      }
+    }
+  ],
+  "version" : 3
+}

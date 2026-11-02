@@ -1,3 +1,4 @@
+import TokenEspresso
 import XCTest
 @testable import TokenCoffeeCore
 
@@ -96,12 +97,12 @@ final class QuotaForecastDiagnosticExporterTests: XCTestCase {
             capturedAt: date,
             limitId: limitId,
             limitName: limitId == "codex" ? "Codex" : "Other",
-            weeklyUsedPercent: usedPercent,
-            weeklyWindowMinutes: 10_080,
-            weeklyResetsAt: reset,
-            fiveHourUsedPercent: 5,
-            fiveHourWindowMinutes: 300,
-            fiveHourResetsAt: date.addingTimeInterval(60 * 60),
+            usedPercent: usedPercent,
+            windowMinutes: 10_080,
+            resetsAt: reset,
+            primaryUsedPercent: 5,
+            primaryWindowMinutes: 300,
+            primaryResetsAt: date.addingTimeInterval(60 * 60),
             planType: "pro",
             rateLimitReachedType: nil
         )

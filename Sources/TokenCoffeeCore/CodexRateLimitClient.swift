@@ -1,16 +1,6 @@
+import TokenEspresso
+import TokenEspressoProviders
 import Foundation
-
-public struct CodexAccountSnapshot: Equatable, Sendable {
-    public let type: String
-    public let email: String?
-    public let planType: String?
-
-    public init(type: String, email: String?, planType: String?) {
-        self.type = type
-        self.email = email
-        self.planType = planType
-    }
-}
 
 public struct CodexDeviceCodeLogin: Equatable, Sendable {
     public let loginId: String?
@@ -72,8 +62,8 @@ public actor CodexRateLimitClient {
     }
 
     private nonisolated let eventsBox = CodexEventStreamBox<CodexRateLimitEvent>()
-    private let authService: CodexNativeAuthService
-    private let usageService: CodexNativeUsageService
+    private let authService: CodexAuthentication
+    private let usageService: CodexUsageClient
     private let timeout: TimeInterval
     private var loginTask: Task<Void, Never>?
     private var activeLoginId: String?
@@ -84,15 +74,15 @@ public actor CodexRateLimitClient {
         timeout: TimeInterval = 12,
         startupTimeout: TimeInterval = 60
     ) {
-        let configuration = CodexNativeConfiguration.defaultConfiguration()
-        let httpClient = URLSessionCodexHTTPClient()
-        let tokenStore = KeychainCodexAuthTokenStore()
-        self.authService = CodexNativeAuthService(
+        let configuration = CodexConfiguration.defaultConfiguration()
+        let httpClient = EphemeralUsageHTTPClient()
+        let tokenStore = KeychainCodexCredentialStore(service: "com.pardeike.TokenCoffee.codex-auth")
+        self.authService = CodexAuthentication(
             configuration: configuration,
             httpClient: httpClient,
             tokenStore: tokenStore
         )
-        self.usageService = CodexNativeUsageService(
+        self.usageService = CodexUsageClient(
             configuration: configuration,
             httpClient: httpClient
         )
@@ -104,17 +94,17 @@ public actor CodexRateLimitClient {
     }
 
     init(
-        configuration: CodexNativeConfiguration,
-        httpClient: CodexHTTPClient,
-        tokenStore: CodexAuthTokenStore,
+        configuration: CodexConfiguration,
+        httpClient: UsageHTTPClient,
+        tokenStore: CodexCredentialStore,
         timeout: TimeInterval = 12
     ) {
-        self.authService = CodexNativeAuthService(
+        self.authService = CodexAuthentication(
             configuration: configuration,
             httpClient: httpClient,
             tokenStore: tokenStore
         )
-        self.usageService = CodexNativeUsageService(
+        self.usageService = CodexUsageClient(
             configuration: configuration,
             httpClient: httpClient
         )
@@ -204,19 +194,19 @@ public actor CodexRateLimitClient {
         activeLoginId = nil
     }
 
-    private func readRateLimitsWithOneRefresh(tokens: CodexAuthTokens) async throws -> CodexRateLimitsResponse {
+    private func readRateLimitsWithOneRefresh(tokens: CodexCredentials) async throws -> CodexRateLimitsResponse {
         do {
             return try await withTimeout {
                 try await self.usageService.fetchRateLimits(tokens: tokens)
             }
-        } catch CodexNativeAuthError.unauthorized {
+        } catch CodexAuthenticationError.unauthorized {
             let refreshed = try await withTimeout {
                 try await self.authService.refreshStoredTokens()
             }
             return try await withTimeout {
                 try await self.usageService.fetchRateLimits(tokens: refreshed)
             }
-        } catch CodexNativeUsageError.unauthorized {
+        } catch CodexUsageError.unauthorized {
             let refreshed = try await withTimeout {
                 try await self.authService.refreshStoredTokens()
             }
@@ -259,7 +249,7 @@ public actor CodexRateLimitClient {
             return clientError
         }
 
-        if let authError = error as? CodexNativeAuthError {
+        if let authError = error as? CodexAuthenticationError {
             switch authError {
             case .needsSignIn, .unauthorized:
                 eventsBox.yield(.needsSignIn)
@@ -273,7 +263,7 @@ public actor CodexRateLimitClient {
             }
         }
 
-        if let usageError = error as? CodexNativeUsageError {
+        if let usageError = error as? CodexUsageError {
             switch usageError {
             case .unauthorized:
                 eventsBox.yield(.needsSignIn)

@@ -1,3 +1,4 @@
+import TokenEspresso
 import XCTest
 @testable import TokenCoffeeCore
 
@@ -132,6 +133,6 @@ final class ClaudeUsageWindowsTests: XCTestCase {
         let normalized = try LinkedUsageService.normalizeCodex(raw)
         XCTAssertEqual(normalized.secondary, window)
         XCTAssertNil(normalized.primary)
-        XCTAssertEqual(QuotaSample(snapshot: normalized, capturedAt: Date())?.weeklyWindowMinutes, 43_200)
+        XCTAssertEqual(QuotaSample(snapshot: normalized, capturedAt: Date())?.windowMinutes, 43_200)
     }
 }

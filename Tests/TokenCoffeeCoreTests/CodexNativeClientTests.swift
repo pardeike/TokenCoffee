@@ -1,3 +1,5 @@
+import TokenEspresso
+import TokenEspressoProviders
 import Foundation
 import XCTest
 @testable import TokenCoffeeCore
@@ -51,8 +53,8 @@ final class CodexNativeClientTests: XCTestCase {
             }
             """),
         ])
-        let service = CodexNativeUsageService(configuration: testConfiguration(), httpClient: http)
-        let tokens = CodexAuthTokens(
+        let service = CodexUsageClient(configuration: testConfiguration(), httpClient: http)
+        let tokens = CodexCredentials(
             idToken: makeJWT(auth: [
                 "chatgpt_account_id": "account-123",
                 "chatgpt_plan_type": "pro",
@@ -101,8 +103,8 @@ final class CodexNativeClientTests: XCTestCase {
             }
             """),
         ])
-        let service = CodexNativeUsageService(configuration: testConfiguration(), httpClient: http)
-        let tokens = CodexAuthTokens(
+        let service = CodexUsageClient(configuration: testConfiguration(), httpClient: http)
+        let tokens = CodexCredentials(
             idToken: makeJWT(auth: ["chatgpt_account_id": "account-123"]),
             accessToken: "access-token",
             refreshToken: "refresh-token",
@@ -137,8 +139,8 @@ final class CodexNativeClientTests: XCTestCase {
             }
             """),
         ])
-        let service = CodexNativeUsageService(configuration: testConfiguration(), httpClient: http)
-        let tokens = CodexAuthTokens(
+        let service = CodexUsageClient(configuration: testConfiguration(), httpClient: http)
+        let tokens = CodexCredentials(
             idToken: makeJWT(auth: ["chatgpt_account_id": "account-123"]),
             accessToken: "access-token",
             refreshToken: "refresh-token",
@@ -176,8 +178,8 @@ final class CodexNativeClientTests: XCTestCase {
             }
             """),
         ])
-        let service = CodexNativeUsageService(configuration: testConfiguration(), httpClient: http)
-        let tokens = CodexAuthTokens(
+        let service = CodexUsageClient(configuration: testConfiguration(), httpClient: http)
+        let tokens = CodexCredentials(
             idToken: makeJWT(auth: ["chatgpt_account_id": "account-123"]),
             accessToken: "access-token",
             refreshToken: "refresh-token",
@@ -187,13 +189,13 @@ final class CodexNativeClientTests: XCTestCase {
         do {
             _ = try await service.fetchRateLimits(tokens: tokens)
             XCTFail("fetch should reject an empty usage response")
-        } catch let error as CodexNativeUsageError {
+        } catch let error as CodexUsageError {
             XCTAssertEqual(error.localizedDescription, "Invalid Codex usage response: Codex usage response contained no rate-limit buckets.")
         }
     }
 
     func testFetchRefreshesAfterUsageUnauthorizedAndRetriesOnce() async throws {
-        let originalTokens = CodexAuthTokens(
+        let originalTokens = CodexCredentials(
             idToken: makeJWT(auth: ["chatgpt_account_id": "account-123", "chatgpt_plan_type": "pro"]),
             accessToken: "old-access",
             refreshToken: "old-refresh",
@@ -247,7 +249,7 @@ final class CodexNativeClientTests: XCTestCase {
     }
 
     func testFetchRefreshesAfterUsageForbiddenAndRetriesOnce() async throws {
-        let originalTokens = CodexAuthTokens(
+        let originalTokens = CodexCredentials(
             idToken: makeJWT(auth: ["chatgpt_account_id": "account-123", "chatgpt_plan_type": "pro"]),
             accessToken: "old-access",
             refreshToken: "old-refresh",
@@ -323,7 +325,7 @@ final class CodexNativeClientTests: XCTestCase {
             """),
         ])
         let store = InMemoryCodexAuthTokenStore()
-        let service = CodexNativeAuthService(
+        let service = CodexAuthentication(
             configuration: testConfiguration(devicePollIntervalOverride: 0),
             httpClient: http,
             tokenStore: store
@@ -350,18 +352,18 @@ final class CodexNativeClientTests: XCTestCase {
     }
 }
 
-private actor InMemoryCodexAuthTokenStore: CodexAuthTokenStore {
-    private var tokens: CodexAuthTokens?
+private actor InMemoryCodexAuthTokenStore: CodexCredentialStore {
+    private var tokens: CodexCredentials?
 
-    init(tokens: CodexAuthTokens? = nil) {
+    init(tokens: CodexCredentials? = nil) {
         self.tokens = tokens
     }
 
-    func load() async throws -> CodexAuthTokens? {
+    func load() async throws -> CodexCredentials? {
         tokens
     }
 
-    func save(_ tokens: CodexAuthTokens) async throws {
+    func save(_ tokens: CodexCredentials) async throws {
         self.tokens = tokens
     }
 
@@ -369,12 +371,12 @@ private actor InMemoryCodexAuthTokenStore: CodexAuthTokenStore {
         tokens = nil
     }
 
-    func savedTokens() async -> CodexAuthTokens? {
+    func savedTokens() async -> CodexCredentials? {
         tokens
     }
 }
 
-private actor MockCodexHTTPClient: CodexHTTPClient {
+private actor MockCodexHTTPClient: UsageHTTPClient {
     private var responses: [MockCodexHTTPResponse]
     private var requests: [URLRequest] = []
 
@@ -420,8 +422,8 @@ private enum MockCodexHTTPError: Error {
     case noResponse(String)
 }
 
-private func testConfiguration(devicePollIntervalOverride: TimeInterval? = nil) -> CodexNativeConfiguration {
-    CodexNativeConfiguration(
+private func testConfiguration(devicePollIntervalOverride: TimeInterval? = nil) -> CodexConfiguration {
+    CodexConfiguration(
         issuerBaseURL: URL(string: "https://auth.example.test")!,
         backendBaseURL: URL(string: "https://example.test/backend-api")!,
         clientID: "test-client",

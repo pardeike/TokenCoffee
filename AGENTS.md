@@ -86,9 +86,10 @@
 - Restore saved account diagrams before network reads and mark them cached/stale.
   Maintain continuity confirmation per account and scope before publishing new
   readings. Pending browser authorization must not stop unrelated account reads.
-- UsageHistoryContract.swift defines reset matching and canonical Claude identity
-  for read-only history consumers. BrrainzTools vendors this file and its tests;
-  update both together and run its verification with TOKENCOFFEE_SOURCE_DIRECTORY.
+- TokenEspresso owns reset matching, canonical provider identity, history encoding,
+  prediction policies, provider clients and shared SwiftUI views.
+  Update its public package dependency when adopting shared changes.
+  Run its verification and both consumer workflows when changing the history contract.
   Consumers must match provider identity and scope, never an email or list position.
 - Account removal is confirmed and keeps predictors/history for reassignment.
   Predictor removal must never remove accounts or history.

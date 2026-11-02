@@ -1,3 +1,5 @@
+import TokenEspresso
+import TokenEspressoProviders
 import AppKit
 import CryptoKit
 import XCTest
@@ -66,8 +68,8 @@ final class AccountLoginFlowTests: XCTestCase {
             let snapshot = RateLimitSnapshot(limitId: "session", limitName: "5h", primary: nil,
                 secondary: RateLimitWindow(usedPercent: used, windowDurationMins: 300, resetsAt: nil),
                 credits: nil, planType: nil, rateLimitReachedType: nil)
-            let projection = QuotaProjection(currentWeeklyUsedPercent: used, idealWeeklyUsedPercent: nil,
-                projectedWeeklyUsedPercentAtReset: nil, weeklyResetDate: nil, weeklyWindowStartDate: nil, paceState: .fine)
+            let projection = QuotaProjection(currentUsedPercent: used, idealUsedPercent: nil,
+                projectedUsedPercentAtReset: nil, resetDate: nil, windowStartDate: nil, paceState: .fine)
             let tile = UsageTileView(title: "Five hours", provider: "Claude", snapshot: snapshot, samples: [],
                 projection: projection, now: Date(), kind: .detail, status: nil, prominent: false, inspecting: false,
                 syncMessage: "iCloud synced")
@@ -255,7 +257,7 @@ private final class LoginSecrets: LinkedAccountSecrets, @unchecked Sendable {
     func delete(_ reference: LinkedCredentialReference) throws { lock.withLock { values[reference] = nil } }
 }
 
-private actor LoginHTTP: CodexHTTPClient {
+private actor LoginHTTP: UsageHTTPClient {
     private var responses: [(Int, String)]
     private(set) var requests: [URLRequest] = []
     init(_ responses: [(Int, String)]) { self.responses = responses }

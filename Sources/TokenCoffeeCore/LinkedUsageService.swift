@@ -1,3 +1,5 @@
+import TokenEspresso
+import TokenEspressoProviders
 import CryptoKit
 import Foundation
 
@@ -32,7 +34,7 @@ public actor LinkedUsageService {
     private let root: URL
     private var registry: AccountRegistry
     private let secrets: any LinkedAccountSecrets
-    private let http: any CodexHTTPClient
+    private let http: any UsageHTTPClient
     private let historySync: (any LinkedHistorySync)?
     private let now: @Sendable () -> Date
     private var busy = false
@@ -45,7 +47,7 @@ public actor LinkedUsageService {
         let id: UUID
         let target: ProbeAccount?
         let provider: ProbeAccount.Provider
-        let codex: CodexNativeDeviceCode?
+        let codex: CodexDeviceAuthorization?
         let claude: ClaudeAccountOAuth.Pending?
         let expiresAt: Date
     }
@@ -54,7 +56,7 @@ public actor LinkedUsageService {
         try self.init(root: root, secrets: LinkedAccountKeychain(), http: LinkedAccountHTTP(), historySync: historySync)
     }
 
-    init(root: URL, secrets: any LinkedAccountSecrets, http: any CodexHTTPClient, historySync: (any LinkedHistorySync)? = nil,
+    init(root: URL, secrets: any LinkedAccountSecrets, http: any UsageHTTPClient, historySync: (any LinkedHistorySync)? = nil,
          now: @escaping @Sendable () -> Date = { Date() }) throws {
         self.root = root
         self.secrets = secrets
@@ -85,8 +87,7 @@ public actor LinkedUsageService {
                 let snapshot = bootstrap?.snapshot ?? QuotaSnapshotContinuityPolicy.snapshot(from: sample)
                 let scope = account.provider == .codex ? "general" : sample.limitId
                 let title = account.provider == .codex ? "General" : sample.limitName ?? scope
-                let hash = SHA256.hash(data: Data(scope.utf8)).map { String(format: "%02x", $0) }.joined()
-                guard file.deletingPathExtension().lastPathComponent == hash else { continue }
+                guard file.lastPathComponent == UsageHistoryKeys.historyFilename(scope: scope) else { continue }
                 if !values.contains(where: { $0.scopeID == scope }) { values.append(LinkedUsageValue(scopeID: scope, title: title)) }
                 let key = account.id.uuidString + ":" + scope
                 continuity[key] = QuotaSnapshotContinuityPolicy(trustedSnapshot: snapshot, isCorroborated: bootstrap?.isCorroborated ?? false)
@@ -102,7 +103,7 @@ public actor LinkedUsageService {
     public func accounts() -> [LinkedUsageAccount] {
         registry.accounts.map { LinkedUsageAccount(id: $0.id, provider: $0.provider.rawValue, name: $0.name,
             email: $0.email, plan: $0.plan, values: $0.knownValues ?? [],
-            cloudKey: Self.hash($0.provider.rawValue + ":" + ($0.identity ?? $0.id.uuidString)),
+            cloudKey: UsageHistoryKeys.account(provider: $0.provider.rawValue, identity: $0.identity ?? $0.id.uuidString),
             usesLegacyHistory: $0.id == registry.legacyCodexID, requiresSignIn: $0.requiresSignIn == true) }
     }
 
@@ -213,9 +214,9 @@ public actor LinkedUsageService {
             }
             let snapshot = latest.snapshot
             // Provider names and scope labels never become filesystem paths.
-            let key = SHA256.hash(data: Data(scope.utf8)).map { String(format: "%02x", $0) }.joined()
+            let filename = UsageHistoryKeys.historyFilename(scope: scope)
             let store = QuotaSampleStore(fileURL: root.appendingPathComponent("diagram-history")
-                .appendingPathComponent(id.uuidString).appendingPathComponent(key + ".jsonl"))
+                .appendingPathComponent(id.uuidString).appendingPathComponent(filename))
             let previous = try store.load()
             var samples = QuotaSampleStore.mergedSamples(previous + observations.compactMap {
                 QuotaSample(snapshot: $0.snapshot, capturedAt: $0.capturedAt)
@@ -243,11 +244,11 @@ public actor LinkedUsageService {
 
     private static func currentCycle(_ samples: [QuotaSample], snapshot: RateLimitSnapshot) -> [QuotaSample] {
         samples.filter { sample in
-            guard let reset = snapshot.secondary?.resetDate, let sampleReset = sample.weeklyResetsAt else { return false }
+            guard let reset = snapshot.secondary?.resetDate, let sampleReset = sample.resetsAt else { return false }
             let start = reset.addingTimeInterval(-Double(snapshot.secondary?.windowDurationMins ?? 10_080) * 60)
             return sample.capturedAt >= start && sample.capturedAt <= reset
                 && abs(sampleReset.timeIntervalSince(reset)) < 300
-                && sample.weeklyWindowMinutes == snapshot.secondary?.windowDurationMins
+                && sample.windowMinutes == snapshot.secondary?.windowDurationMins
         }
     }
 
@@ -298,8 +299,8 @@ public actor LinkedUsageService {
         if pending?.id == id { pending = nil }
     }
 
-    private var codexAuth: CodexNativeAuthService {
-        CodexNativeAuthService(configuration: .defaultConfiguration(), httpClient: http, tokenStore: PendingCodexTokens())
+    private var codexAuth: CodexAuthentication {
+        CodexAuthentication(configuration: .defaultConfiguration(), httpClient: http, tokenStore: PendingCodexTokens())
     }
 
     public func completeLogin(_ id: UUID, code: String = "") async throws -> UUID {
@@ -384,16 +385,12 @@ public actor LinkedUsageService {
         return accounts()
     }
 
-    private static func hash(_ value: String) -> String {
-        SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
-    }
-
     /// Adopts only this app's former default login, not a CLI/prototype grant.
     public func adoptExistingCodex() async throws {
         guard registry.legacyCodexID == nil, !busy, pending == nil else { return }
         busy = true
         defer { busy = false }
-        guard let tokens = try await KeychainCodexAuthTokenStore().load() else { return }
+        guard let tokens = try await KeychainCodexCredentialStore(service: "com.pardeike.TokenCoffee.codex-auth").load() else { return }
         let identity = try ScopedCodexTokens.identity(tokens)
         let existing = registry.accounts.first { $0.provider == .codex && $0.identity == identity }
         let snapshot = codexAuth.accountSnapshot(for: tokens)

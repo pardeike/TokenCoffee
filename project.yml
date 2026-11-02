@@ -28,8 +28,9 @@ settings:
     Release:
       ONLY_ACTIVE_ARCH: NO
 packages:
-  QuotaForecastKit:
-    path: Packages/QuotaForecastKit
+  TokenEspresso:
+    url: https://github.com/pardeike/TokenEspresso.git
+    exactVersion: 1.0.0
 targets:
   TokenCoffeeCore:
     type: framework
@@ -44,8 +45,10 @@ targets:
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
     dependencies:
-      - package: QuotaForecastKit
-        product: QuotaForecastKit
+      - package: TokenEspresso
+        product: TokenEspresso
+      - package: TokenEspresso
+        product: TokenEspressoProviders
       - sdk: IOKit.framework
       - sdk: Security.framework
     settings:
@@ -66,6 +69,8 @@ targets:
       - Sources/TokenCoffeeApp/Resources
     dependencies:
       - target: TokenCoffeeCore
+      - package: TokenEspresso
+        product: TokenEspressoUI
       - sdk: SwiftUI.framework
       - sdk: Charts.framework
       - sdk: AppKit.framework

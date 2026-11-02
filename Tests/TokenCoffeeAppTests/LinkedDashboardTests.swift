@@ -1,3 +1,4 @@
+import TokenEspresso
 import AppKit
 import XCTest
 import TokenCoffeeCore
@@ -56,7 +57,7 @@ final class LinkedDashboardTests: XCTestCase {
             secondary: RateLimitWindow(usedPercent: used, windowDurationMins: 10_080, resetsAt: nil),
             credits: credits, planType: nil, rateLimitReachedType: nil, extraUsageBudget: budget)
         return UsageTileView(title: "Allowance", provider: credits == nil ? "Claude" : "Codex", snapshot: snapshot,
-            samples: [], projection: QuotaProjectionEngine.make(snapshot: snapshot, samples: []), now: Date(),
+            samples: [], projection: UsagePredictionEngine.evaluate(snapshot: snapshot, samples: []).projection, now: Date(),
             kind: .detail, status: nil, prominent: false, inspecting: false)
     }
 
@@ -172,7 +173,7 @@ final class LinkedDashboardTests: XCTestCase {
             let snapshot = RateLimitSnapshot(limitId: "codex", limitName: nil, primary: primary, secondary: window,
                 credits: nil, planType: nil, rateLimitReachedType: nil)
             let tile = UsageTileView(title: "Personal", provider: "Codex", snapshot: snapshot, samples: [],
-                projection: QuotaProjectionEngine.make(snapshot: snapshot, samples: []), now: Date(),
+                projection: UsagePredictionEngine.evaluate(snapshot: snapshot, samples: []).projection, now: Date(),
                 kind: .detail, status: nil, prominent: false, inspecting: false)
             XCTAssertEqual(tile.sessionText, primary == nil ? "--" : "5h 0%")
         }

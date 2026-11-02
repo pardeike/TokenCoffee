@@ -1,3 +1,4 @@
+import TokenEspresso
 import Combine
 import Foundation
 import TokenCoffeeCore
@@ -30,16 +31,16 @@ final class PrototypeModel: DashboardLayoutState {
             let elapsed = [3_000, 5_000, 7_000, 2_000][index]
             let points = (0...60).map { step in
                 DemoQuotaSamplePoint(offsetMinutes: elapsed * step / 60,
-                                     weeklyUsedPercent: values[index] * pow(Double(step) / 60, [1.6, 0.8, 1.15, 2.2][index]))
+                                     usedPercent: values[index] * pow(Double(step) / 60, [1.6, 0.8, 1.15, 2.2][index]))
             }
             let data = DemoQuotaData(limitId: "prototype-\(index)", limitName: label.0, planType: "pro",
-                                     weeklyWindowMinutes: 10_080, elapsedWindowMinutes: elapsed,
-                                     weeklyUsedPercent: values[index], fiveHourUsedPercent: [22, 88, 14, 6][index],
+                                     windowMinutes: 10_080, elapsedWindowMinutes: elapsed,
+                                     usedPercent: values[index], primaryUsedPercent: [22, 88, 14, 6][index],
                                      fiveHourResetOffsetMinutes: [180, 40, 220, 110][index], samples: points)
             // These fixtures are local constants; invalid data is a programming error.
             let sample = try! data.makeScenario(referenceDate: now)
             return PrototypeAccount(id: index, provider: label.0, name: label.1, scenario: sample,
-                                    projection: QuotaProjectionEngine.make(snapshot: sample.snapshot, samples: sample.samples, now: now))
+                                    projection: UsagePredictionEngine.evaluate(snapshot: sample.snapshot, samples: sample.samples, now: now).projection)
         }
         super.init()
     }

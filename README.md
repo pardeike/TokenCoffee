@@ -70,6 +70,8 @@ sandbox, then runs disposable create/read/update/delete checks in the actual app
 Keychain. Full logs go to `.build/logs/`; only complete success prints `ok`.
 
 The development build is `.build/Normal/Build/Products/Release/Token Coffee.app`.
+Shared usage models, predictions, provider clients and chart views come from
+[TokenEspresso](https://github.com/pardeike/TokenEspresso).
 It uses the real app identity and container. CloudKit defaults to Development,
 with separate development/production change-token files. Production publishing is
 not part of these commands. The installed App Store bundle is not overwritten.
@@ -113,12 +115,11 @@ is preserved rather than silently assigned to an account. The original Codex acc
 still mirrors its scoped history to the local legacy file for existing consumers,
 archiving that file once before replacement. No credentials are stored in CloudKit.
 
-Read-only consumers such as BrrainzTools use `UsageHistoryContract.swift` for
-five-second reset matching and Claude organization/account UUID normalization.
-BrrainzTools vendors that file and its tests, so it builds independently; its
-`TOKENCOFFEE_SOURCE_DIRECTORY=/path/to/TokenCoffee Scripts/verify.sh` workflow
-checks parity when updating both projects. A matching account and limit are required
-before matching reset timestamps. The history JSONL schema is unchanged.
+TokenEspresso supplies the shared history contract, including five-second reset
+matching and Claude organization/account UUID normalization. Read-only consumers
+can use the same public package without a TokenCoffee source checkout.
+A matching account and limit are required before matching reset timestamps.
+The history JSONL schema is unchanged.
 
 ### Retained prototype
 

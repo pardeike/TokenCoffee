@@ -1,3 +1,4 @@
+import TokenEspressoProviders
 import Foundation
 
 struct ProbeAccount: Codable, Identifiable, Equatable, Sendable {
@@ -95,27 +96,27 @@ extension ProbeAccount {
 }
 
 // The pending login writes only memory. It cannot overwrite an already-linked account.
-actor PendingCodexTokens: CodexAuthTokenStore {
-    private var tokens: CodexAuthTokens?
-    func load() -> CodexAuthTokens? { tokens }
-    func save(_ tokens: CodexAuthTokens) throws {
+actor PendingCodexTokens: CodexCredentialStore {
+    private var tokens: CodexCredentials?
+    func load() -> CodexCredentials? { tokens }
+    func save(_ tokens: CodexCredentials) throws {
         try Task.checkCancellation()
         self.tokens = tokens
     }
     func delete() { tokens = nil }
 }
 
-struct ScopedCodexTokens: CodexAuthTokenStore {
+struct ScopedCodexTokens: CodexCredentialStore {
     static let service = "com.pardeike.TokenCoffee.AccountProbe.codex-auth"
     let id: UUID
     let expectedIdentity: String
-    var keychain: KeychainCodexAuthTokenStore {
-        KeychainCodexAuthTokenStore(service: Self.service, account: id.uuidString)
+    var keychain: KeychainCodexCredentialStore {
+        KeychainCodexCredentialStore(service: Self.service, account: id.uuidString)
     }
 
-    static func identity(_ tokens: CodexAuthTokens) throws -> String {
-        let access = CodexJWTClaims.parse(tokens.accessToken).accountID
-        let id = CodexJWTClaims.parse(tokens.idToken).accountID
+    static func identity(_ tokens: CodexCredentials) throws -> String {
+        let access = CodexTokenClaims.parse(tokens.accessToken).accountID
+        let id = CodexTokenClaims.parse(tokens.idToken).accountID
         guard let identity = access ?? id, !identity.isEmpty,
               access == nil || id == nil || access == id else {
             throw NativeUsage.Failure(diagnostic: "account_identity_unavailable")
@@ -123,18 +124,18 @@ struct ScopedCodexTokens: CodexAuthTokenStore {
         return identity
     }
 
-    func load() async throws -> CodexAuthTokens? {
+    func load() async throws -> CodexCredentials? {
         guard let tokens = try await keychain.load() else { return nil }
         try validate(tokens)
         return tokens
     }
-    func save(_ tokens: CodexAuthTokens) async throws {
+    func save(_ tokens: CodexCredentials) async throws {
         try validate(tokens)
         try Task.checkCancellation()
         try await keychain.save(tokens)
     }
     func delete() async throws { try await keychain.delete() }
-    private func validate(_ tokens: CodexAuthTokens) throws {
+    private func validate(_ tokens: CodexCredentials) throws {
         guard try Self.identity(tokens) == expectedIdentity else {
             throw NativeUsage.Failure(diagnostic: "account_identity_changed")
         }

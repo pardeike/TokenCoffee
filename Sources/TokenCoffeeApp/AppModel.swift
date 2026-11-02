@@ -1,3 +1,5 @@
+import TokenEspresso
+import TokenEspressoProviders
 import Combine
 import Foundation
 import TokenCoffeeCore
@@ -19,7 +21,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var powerErrorMessage: String?
     @Published private(set) var quotaSnapshot: RateLimitSnapshot?
     @Published private(set) var quotaSamples: [QuotaSample] = []
-    @Published private(set) var projection = QuotaProjectionEngine.make(snapshot: nil, samples: [])
+    @Published private(set) var projection = UsagePredictionEngine.evaluate(snapshot: nil, samples: []).projection
     @Published private(set) var graphSamples: [QuotaSample] = []
     @Published private(set) var lastQuotaRefresh: Date?
     @Published private(set) var lastQuotaErrorDate: Date?
@@ -537,7 +539,7 @@ final class AppModel: ObservableObject {
         now: Date
     ) -> QuotaDerivedDisplay {
         QuotaDerivedDisplay(
-            projection: QuotaProjectionEngine.make(snapshot: snapshot, samples: samples, now: now),
+            projection: UsagePredictionEngine.evaluate(snapshot: snapshot, samples: samples, now: now).projection,
             graphSamples: displayGraphSamples(snapshot: snapshot, samples: samples, now: now)
         )
     }
@@ -558,7 +560,7 @@ final class AppModel: ObservableObject {
         let displaySamples = samples
             .filter { $0.limitId == limitId && $0.capturedAt >= startDate && $0.capturedAt <= now }
             .sorted { $0.capturedAt < $1.capturedAt }
-        return QuotaGraphDisplaySampler.displaySamples(from: displaySamples)
+        return UsageHistorySampler.displaySamples(from: displaySamples)
     }
 
     private func startQuotaClientEvents() {
@@ -789,46 +791,6 @@ private struct QuotaDerivedDisplay: Sendable {
     let graphSamples: [QuotaSample]
 }
 
-enum QuotaGraphDisplaySampler {
-    static let maximumPointCount = 480
-
-    static func displaySamples(
-        from samples: [QuotaSample],
-        maximumPointCount: Int = maximumPointCount
-    ) -> [QuotaSample] {
-        guard samples.count > maximumPointCount else {
-            return samples
-        }
-        guard maximumPointCount > 1 else {
-            return samples.last.map { [$0] } ?? []
-        }
-
-        let lastIndex = samples.count - 1
-        let step = Double(lastIndex) / Double(maximumPointCount - 1)
-        var sampled: [QuotaSample] = []
-        sampled.reserveCapacity(maximumPointCount)
-
-        var previousIndex = -1
-        for outputIndex in 0..<maximumPointCount {
-            let sourceIndex = min(lastIndex, Int((Double(outputIndex) * step).rounded()))
-            guard sourceIndex != previousIndex else {
-                continue
-            }
-            sampled.append(samples[sourceIndex])
-            previousIndex = sourceIndex
-        }
-
-        if sampled.last != samples[lastIndex] {
-            if sampled.count >= maximumPointCount {
-                sampled[sampled.count - 1] = samples[lastIndex]
-            } else {
-                sampled.append(samples[lastIndex])
-            }
-        }
-
-        return sampled
-    }
-}
 
 private extension CodexSignInState {
     var isLoginFlowActive: Bool {

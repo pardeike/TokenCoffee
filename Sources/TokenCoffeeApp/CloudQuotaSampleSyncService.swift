@@ -1,3 +1,4 @@
+import TokenEspresso
 import CloudKit
 import Foundation
 import OSLog
@@ -585,13 +586,18 @@ struct CloudQuotaSampleRemoteMetadata: Codable, Equatable, Sendable {
     let recordName: String
     let capturedAt: Date?
     let limitId: String?
-    let weeklyResetsAt: Date?
+    let resetsAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case recordName, capturedAt, limitId
+        case resetsAt = "weeklyResetsAt"
+    }
 
     init(recordName: String, sample: QuotaSample?) {
         self.recordName = recordName
         capturedAt = sample?.capturedAt
         limitId = sample?.limitId
-        weeklyResetsAt = sample?.weeklyResetsAt
+        resetsAt = sample?.resetsAt
     }
 }
 
@@ -925,12 +931,12 @@ private enum CloudQuotaSampleRecord {
         Field.capturedAt,
         Field.limitId,
         Field.limitName,
-        Field.weeklyUsedPercent,
-        Field.weeklyWindowMinutes,
-        Field.weeklyResetsAt,
-        Field.fiveHourUsedPercent,
-        Field.fiveHourWindowMinutes,
-        Field.fiveHourResetsAt,
+        Field.usedPercent,
+        Field.windowMinutes,
+        Field.resetsAt,
+        Field.primaryUsedPercent,
+        Field.primaryWindowMinutes,
+        Field.primaryResetsAt,
         Field.planType,
         Field.rateLimitReachedType
     ]
@@ -939,12 +945,12 @@ private enum CloudQuotaSampleRecord {
         static let capturedAt = "capturedAt"
         static let limitId = "limitId"
         static let limitName = "limitName"
-        static let weeklyUsedPercent = "weeklyUsedPercent"
-        static let weeklyWindowMinutes = "weeklyWindowMinutes"
-        static let weeklyResetsAt = "weeklyResetsAt"
-        static let fiveHourUsedPercent = "fiveHourUsedPercent"
-        static let fiveHourWindowMinutes = "fiveHourWindowMinutes"
-        static let fiveHourResetsAt = "fiveHourResetsAt"
+        static let usedPercent = "weeklyUsedPercent"
+        static let windowMinutes = "weeklyWindowMinutes"
+        static let resetsAt = "weeklyResetsAt"
+        static let primaryUsedPercent = "fiveHourUsedPercent"
+        static let primaryWindowMinutes = "fiveHourWindowMinutes"
+        static let primaryResetsAt = "fiveHourResetsAt"
         static let planType = "planType"
         static let rateLimitReachedType = "rateLimitReachedType"
     }
@@ -955,12 +961,12 @@ private enum CloudQuotaSampleRecord {
         record[Field.capturedAt] = sample.capturedAt
         record[Field.limitId] = sample.limitId
         record[Field.limitName] = sample.limitName
-        record[Field.weeklyUsedPercent] = sample.weeklyUsedPercent
-        record[Field.weeklyWindowMinutes] = sample.weeklyWindowMinutes
-        record[Field.weeklyResetsAt] = sample.weeklyResetsAt
-        record[Field.fiveHourUsedPercent] = sample.fiveHourUsedPercent
-        record[Field.fiveHourWindowMinutes] = sample.fiveHourWindowMinutes
-        record[Field.fiveHourResetsAt] = sample.fiveHourResetsAt
+        record[Field.usedPercent] = sample.usedPercent
+        record[Field.windowMinutes] = sample.windowMinutes
+        record[Field.resetsAt] = sample.resetsAt
+        record[Field.primaryUsedPercent] = sample.primaryUsedPercent
+        record[Field.primaryWindowMinutes] = sample.primaryWindowMinutes
+        record[Field.primaryResetsAt] = sample.primaryResetsAt
         record[Field.planType] = sample.planType
         record[Field.rateLimitReachedType] = sample.rateLimitReachedType
         return record
@@ -969,10 +975,10 @@ private enum CloudQuotaSampleRecord {
     static func sample(from record: CKRecord) -> QuotaSample? {
         let capturedAt: Date? = record[Field.capturedAt]
         let limitId: String? = record[Field.limitId]
-        let weeklyUsedPercent: Double? = record[Field.weeklyUsedPercent]
+        let usedPercent: Double? = record[Field.usedPercent]
         guard let capturedAt,
               let limitId,
-              let weeklyUsedPercent else {
+              let usedPercent else {
             return nil
         }
 
@@ -980,12 +986,12 @@ private enum CloudQuotaSampleRecord {
             capturedAt: capturedAt,
             limitId: limitId,
             limitName: record[Field.limitName],
-            weeklyUsedPercent: weeklyUsedPercent,
-            weeklyWindowMinutes: record[Field.weeklyWindowMinutes],
-            weeklyResetsAt: record[Field.weeklyResetsAt],
-            fiveHourUsedPercent: record[Field.fiveHourUsedPercent],
-            fiveHourWindowMinutes: record[Field.fiveHourWindowMinutes],
-            fiveHourResetsAt: record[Field.fiveHourResetsAt],
+            usedPercent: usedPercent,
+            windowMinutes: record[Field.windowMinutes],
+            resetsAt: record[Field.resetsAt],
+            primaryUsedPercent: record[Field.primaryUsedPercent],
+            primaryWindowMinutes: record[Field.primaryWindowMinutes],
+            primaryResetsAt: record[Field.primaryResetsAt],
             planType: record[Field.planType],
             rateLimitReachedType: record[Field.rateLimitReachedType]
         )

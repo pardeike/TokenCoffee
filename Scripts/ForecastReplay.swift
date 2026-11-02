@@ -1,3 +1,4 @@
+import TokenEspresso
 import AppKit
 import Foundation
 import ImageIO
@@ -31,7 +32,7 @@ private struct ReplayFrame {
     let projection: QuotaProjection
 
     var currentPercent: Double {
-        currentSample.weeklyUsedPercent
+        currentSample.usedPercent
     }
 }
 
@@ -248,7 +249,7 @@ private final class ReplayRenderer {
         let currentPoint = Point(date: frame.checkpoint, usedPercent: frame.currentPercent)
         let points = [currentPoint] + window.samples
             .filter { $0.capturedAt > frame.checkpoint }
-            .map { Point(date: $0.capturedAt, usedPercent: $0.weeklyUsedPercent) }
+            .map { Point(date: $0.capturedAt, usedPercent: $0.usedPercent) }
         drawLine(
             points: points,
             color: NSColor(calibratedRed: 0.17, green: 0.58, blue: 1.0, alpha: 0.34),
@@ -258,7 +259,7 @@ private final class ReplayRenderer {
     }
 
     private func drawKnownActual(frame: ReplayFrame) {
-        var points = frame.knownSamples.map { Point(date: $0.capturedAt, usedPercent: $0.weeklyUsedPercent) }
+        var points = frame.knownSamples.map { Point(date: $0.capturedAt, usedPercent: $0.usedPercent) }
         if points.last?.date != frame.checkpoint {
             points.append(Point(date: frame.checkpoint, usedPercent: frame.currentPercent))
         }
@@ -300,7 +301,7 @@ private final class ReplayRenderer {
             color: NSColor(calibratedRed: 0.08, green: 0.77, blue: 0.54, alpha: 1),
             lineWidth: 4
         )
-        let highEndpoint = forecast.highProjectedWeeklyUsedPercentAtReset
+        let highEndpoint = forecast.highProjectedUsedPercentAtReset
         let highColor = highEndpoint >= 100
             ? NSColor(calibratedRed: 1.0, green: 0.27, blue: 0.30, alpha: 1)
             : NSColor(calibratedRed: 1.0, green: 0.62, blue: 0.13, alpha: 1)
@@ -319,12 +320,12 @@ private final class ReplayRenderer {
 
     private func drawHeader(frame: ReplayFrame) {
         let forecast = frame.projection.cycleRunForecast
-        let low = forecast?.lowProjectedWeeklyUsedPercentAtReset
-        let high = forecast?.highProjectedWeeklyUsedPercentAtReset
+        let low = forecast?.lowProjectedUsedPercentAtReset
+        let high = forecast?.highProjectedUsedPercentAtReset
         let forecastText: String
         if let low, let high {
             forecastText = String(format: "estimate %.0f-%.0f%%", low, high)
-        } else if let projected = frame.projection.projectedWeeklyUsedPercentAtReset {
+        } else if let projected = frame.projection.projectedUsedPercentAtReset {
             forecastText = String(format: "estimate %.0f%%", projected)
         } else {
             forecastText = "estimate unavailable"
@@ -389,7 +390,7 @@ private final class ReplayRenderer {
     private func drawFooter(frame: ReplayFrame) {
         let latest = window.samples.last
         let latestText = latest.map {
-            String(format: "actual latest %.0f%% at %@", $0.weeklyUsedPercent, dateFormatter.string(from: $0.capturedAt))
+            String(format: "actual latest %.0f%% at %@", $0.usedPercent, dateFormatter.string(from: $0.capturedAt))
         } ?? "actual latest unavailable"
         let details = [
             "solid blue: known data",
@@ -573,12 +574,12 @@ private func makeReplayWindow(samples: [QuotaSample]) throws -> ReplayWindow {
     }
 
     guard let latest = sorted.last(where: { sample in
-        sample.weeklyResetsAt != nil
-            && sample.weeklyWindowMinutes != nil
-            && sample.weeklyUsedPercent.isFinite
+        sample.resetsAt != nil
+            && sample.windowMinutes != nil
+            && sample.usedPercent.isFinite
     }),
-          let resetDate = latest.weeklyResetsAt,
-          let windowMinutes = latest.weeklyWindowMinutes else {
+          let resetDate = latest.resetsAt,
+          let windowMinutes = latest.windowMinutes else {
         throw ReplayError.noCurrentWindow
     }
 
@@ -587,8 +588,8 @@ private func makeReplayWindow(samples: [QuotaSample]) throws -> ReplayWindow {
         sample.limitId == latest.limitId
             && sample.capturedAt >= startDate
             && sample.capturedAt <= latest.capturedAt
-            && sample.weeklyUsedPercent.isFinite
-            && sameReset(sample.weeklyResetsAt, resetDate)
+            && sample.usedPercent.isFinite
+            && sameReset(sample.resetsAt, resetDate)
     }
 
     guard windowSamples.isEmpty == false else {
@@ -633,11 +634,11 @@ private func makeFrame(window: ReplayWindow, checkpoint: Date, index: Int) -> Re
     }
 
     let snapshot = makeSnapshot(sample: currentSample, window: window)
-    let projection = QuotaProjectionEngine.make(
+    let projection = UsagePredictionEngine.evaluate(
         snapshot: snapshot,
         samples: knownSamples,
         now: checkpoint
-    )
+    ).projection
     return ReplayFrame(
         index: index,
         checkpoint: checkpoint,
@@ -649,11 +650,11 @@ private func makeFrame(window: ReplayWindow, checkpoint: Date, index: Int) -> Re
 
 private func makeSnapshot(sample: QuotaSample, window: ReplayWindow) -> RateLimitSnapshot {
     let primary: RateLimitWindow?
-    if let fiveHourUsedPercent = sample.fiveHourUsedPercent {
+    if let primaryUsedPercent = sample.primaryUsedPercent {
         primary = RateLimitWindow(
-            usedPercent: fiveHourUsedPercent,
-            windowDurationMins: sample.fiveHourWindowMinutes,
-            resetsAt: sample.fiveHourResetsAt.map { Int($0.timeIntervalSince1970.rounded()) }
+            usedPercent: primaryUsedPercent,
+            windowDurationMins: sample.primaryWindowMinutes,
+            resetsAt: sample.primaryResetsAt.map { Int($0.timeIntervalSince1970.rounded()) }
         )
     } else {
         primary = nil
@@ -664,8 +665,8 @@ private func makeSnapshot(sample: QuotaSample, window: ReplayWindow) -> RateLimi
         limitName: sample.limitName ?? window.limitName,
         primary: primary,
         secondary: RateLimitWindow(
-            usedPercent: sample.weeklyUsedPercent,
-            windowDurationMins: sample.weeklyWindowMinutes ?? window.windowMinutes,
+            usedPercent: sample.usedPercent,
+            windowDurationMins: sample.windowMinutes ?? window.windowMinutes,
             resetsAt: Int(window.resetDate.timeIntervalSince1970.rounded())
         ),
         credits: nil,
@@ -679,7 +680,7 @@ private func deduplicate(samples: [QuotaSample]) -> [QuotaSample] {
     for sample in samples {
         if let last = result.last,
            abs(last.capturedAt.timeIntervalSince(sample.capturedAt)) < 0.5 {
-            if sample.weeklyUsedPercent >= last.weeklyUsedPercent {
+            if sample.usedPercent >= last.usedPercent {
                 result[result.count - 1] = sample
             }
         } else {
@@ -690,7 +691,7 @@ private func deduplicate(samples: [QuotaSample]) -> [QuotaSample] {
 }
 
 private func niceMaximum(window: ReplayWindow) -> Double {
-    let maximum = max(140, (window.samples.map(\.weeklyUsedPercent).max() ?? 100) + 50)
+    let maximum = max(140, (window.samples.map(\.usedPercent).max() ?? 100) + 50)
     return ceil((maximum + 4) / 10) * 10
 }
 

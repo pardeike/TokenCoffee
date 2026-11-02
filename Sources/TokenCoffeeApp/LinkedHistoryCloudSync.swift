@@ -1,3 +1,4 @@
+import TokenEspresso
 import CryptoKit
 import Foundation
 import TokenCoffeeCore
@@ -39,7 +40,7 @@ actor LinkedHistoryCloudSync: LinkedHistorySync {
     }
 
     static func zoneKey(accountKey: String, scope: String) -> String {
-        SHA256.hash(data: Data((accountKey + ":" + scope).utf8)).map { String(format: "%02x", $0) }.joined()
+        UsageHistoryKeys.cloudZone(accountKey: accountKey, scope: scope)
     }
 
     static func zoneName(account: LinkedUsageAccount, scope: String) -> String {

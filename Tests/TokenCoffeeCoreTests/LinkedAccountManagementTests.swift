@@ -1,3 +1,5 @@
+import TokenEspresso
+import TokenEspressoProviders
 import CryptoKit
 import Foundation
 import XCTest
@@ -266,7 +268,7 @@ final class LinkedAccountManagementTests: XCTestCase {
             let pending = try await service.refresh(account.id)
             XCTAssertEqual(pending.first?.snapshot.secondary?.usedPercent, 54)
             XCTAssertNotNil(pending.first?.warning)
-            XCTAssertEqual(try store.load().map(\.weeklyUsedPercent), [54, 54])
+            XCTAssertEqual(try store.load().map(\.usedPercent), [54, 54])
             clock.advance(60)
         }
         let before = await sync.count
@@ -274,7 +276,7 @@ final class LinkedAccountManagementTests: XCTestCase {
         let accepted = try await service.refresh(account.id)
         XCTAssertEqual(accepted.first?.snapshot.secondary?.usedPercent, 0)
         XCTAssertNil(accepted.first?.warning)
-        XCTAssertEqual(accepted.first?.samples.filter { $0.weeklyUsedPercent == 0 }.count, 3)
+        XCTAssertEqual(accepted.first?.samples.filter { $0.usedPercent == 0 }.count, 3)
         let reopened = try LinkedUsageService(root: directory, secrets: secrets, http: TestAccountHTTP([]))
         let restored = await reopened.cachedDiagrams()
         XCTAssertEqual(restored.first?.snapshot.secondary?.usedPercent, 0)
@@ -365,7 +367,7 @@ private actor AccountReviewSync: LinkedHistorySync {
     }
 }
 
-private actor SuspendedLoginHTTP: CodexHTTPClient {
+private actor SuspendedLoginHTTP: UsageHTTPClient {
     let profile: String
     private var tokenRequested = false
     private var waiting: CheckedContinuation<Void, Never>?
@@ -411,7 +413,7 @@ private final class TestAccountSecrets: LinkedAccountSecrets, @unchecked Sendabl
     }
 }
 
-private actor TestAccountHTTP: CodexHTTPClient {
+private actor TestAccountHTTP: UsageHTTPClient {
     private var responses: [(Int, String)]
     private(set) var requests: [URLRequest] = []
     init(_ responses: [(Int, String)]) { self.responses = responses }

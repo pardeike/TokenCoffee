@@ -1,5 +1,7 @@
+import TokenEspresso
 import CloudKit
 import XCTest
+@testable import TokenEspressoUI
 @testable import Token_Coffee
 @testable import TokenCoffeeCore
 
@@ -582,12 +584,12 @@ final class CloudQuotaSampleSyncPolicyTests: XCTestCase {
             capturedAt: Date(timeIntervalSince1970: capturedAt),
             limitId: limitId,
             limitName: nil,
-            weeklyUsedPercent: usedPercent,
-            weeklyWindowMinutes: 10_080,
-            weeklyResetsAt: Date(timeIntervalSince1970: resetAt),
-            fiveHourUsedPercent: 4,
-            fiveHourWindowMinutes: 300,
-            fiveHourResetsAt: Date(timeIntervalSince1970: 200),
+            usedPercent: usedPercent,
+            windowMinutes: 10_080,
+            resetsAt: Date(timeIntervalSince1970: resetAt),
+            primaryUsedPercent: 4,
+            primaryWindowMinutes: 300,
+            primaryResetsAt: Date(timeIntervalSince1970: 200),
             planType: "pro",
             rateLimitReachedType: nil
         )

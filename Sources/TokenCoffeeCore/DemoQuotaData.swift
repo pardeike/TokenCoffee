@@ -1,3 +1,5 @@
+import TokenEspresso
+import TokenEspressoProviders
 import Foundation
 
 public struct DemoQuotaScenario: Equatable, Sendable {
@@ -23,24 +25,38 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
     public let limitId: String
     public let limitName: String?
     public let planType: String?
-    public let weeklyWindowMinutes: Int
+    public let windowMinutes: Int
     public let elapsedWindowMinutes: Int
     public let elapsedWindowSeconds: Int?
-    public let weeklyUsedPercent: Double
-    public let fiveHourUsedPercent: Double
+    public let usedPercent: Double
+    public let primaryUsedPercent: Double
     public let fiveHourResetOffsetMinutes: Int
     public let fiveHourResetOffsetSeconds: Int?
     public let samples: [DemoQuotaSamplePoint]
+
+    private enum CodingKeys: String, CodingKey {
+        case limitId = "limitId"
+        case limitName = "limitName"
+        case planType = "planType"
+        case windowMinutes = "weeklyWindowMinutes"
+        case elapsedWindowMinutes = "elapsedWindowMinutes"
+        case elapsedWindowSeconds = "elapsedWindowSeconds"
+        case usedPercent = "weeklyUsedPercent"
+        case primaryUsedPercent = "fiveHourUsedPercent"
+        case fiveHourResetOffsetMinutes = "fiveHourResetOffsetMinutes"
+        case fiveHourResetOffsetSeconds = "fiveHourResetOffsetSeconds"
+        case samples = "samples"
+    }
 
     public init(
         limitId: String,
         limitName: String?,
         planType: String?,
-        weeklyWindowMinutes: Int,
+        windowMinutes: Int,
         elapsedWindowMinutes: Int,
         elapsedWindowSeconds: Int? = nil,
-        weeklyUsedPercent: Double,
-        fiveHourUsedPercent: Double,
+        usedPercent: Double,
+        primaryUsedPercent: Double,
         fiveHourResetOffsetMinutes: Int,
         fiveHourResetOffsetSeconds: Int? = nil,
         samples: [DemoQuotaSamplePoint]
@@ -48,11 +64,11 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
         self.limitId = limitId
         self.limitName = limitName
         self.planType = planType
-        self.weeklyWindowMinutes = weeklyWindowMinutes
+        self.windowMinutes = windowMinutes
         self.elapsedWindowMinutes = elapsedWindowMinutes
         self.elapsedWindowSeconds = elapsedWindowSeconds
-        self.weeklyUsedPercent = weeklyUsedPercent
-        self.fiveHourUsedPercent = fiveHourUsedPercent
+        self.usedPercent = usedPercent
+        self.primaryUsedPercent = primaryUsedPercent
         self.fiveHourResetOffsetMinutes = fiveHourResetOffsetMinutes
         self.fiveHourResetOffsetSeconds = fiveHourResetOffsetSeconds
         self.samples = samples
@@ -61,11 +77,11 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
     public func makeScenario(
         referenceDate: Date = Self.referenceDate()
     ) throws -> DemoQuotaScenario {
-        let weeklyWindowSeconds = weeklyWindowMinutes * 60
+        let weeklyWindowSeconds = windowMinutes * 60
         let observedWindowSeconds = elapsedWindowSeconds ?? elapsedWindowMinutes * 60
         let fiveHourResetOffsetSeconds = fiveHourResetOffsetSeconds ?? fiveHourResetOffsetMinutes * 60
 
-        guard weeklyWindowMinutes > 0,
+        guard windowMinutes > 0,
               observedWindowSeconds > 0,
               observedWindowSeconds < weeklyWindowSeconds else {
             throw DemoQuotaDataError.invalidWindow
@@ -96,7 +112,7 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
             previousOffsetSeconds = pointOffsetSeconds
             quotaSamples.append(makeSample(
                 at: windowStart.addingTimeInterval(TimeInterval(pointOffsetSeconds)),
-                weeklyUsedPercent: point.weeklyUsedPercent,
+                usedPercent: point.usedPercent,
                 weeklyReset: weeklyReset,
                 fiveHourReset: fiveHourReset
             ))
@@ -104,13 +120,13 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
 
         if let last = samples.last,
            last.timeOffsetSeconds == observedWindowSeconds {
-            guard abs(last.weeklyUsedPercent - weeklyUsedPercent) < 0.001 else {
+            guard abs(last.usedPercent - usedPercent) < 0.001 else {
                 throw DemoQuotaDataError.finalSampleMismatch
             }
         } else {
             quotaSamples.append(makeSample(
                 at: now,
-                weeklyUsedPercent: weeklyUsedPercent,
+                usedPercent: usedPercent,
                 weeklyReset: weeklyReset,
                 fiveHourReset: fiveHourReset
             ))
@@ -120,13 +136,13 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
             limitId: limitId,
             limitName: limitName,
             primary: RateLimitWindow(
-                usedPercent: fiveHourUsedPercent,
+                usedPercent: primaryUsedPercent,
                 windowDurationMins: 300,
                 resetsAt: fiveHourResetTimestamp
             ),
             secondary: RateLimitWindow(
-                usedPercent: weeklyUsedPercent,
-                windowDurationMins: weeklyWindowMinutes,
+                usedPercent: usedPercent,
+                windowDurationMins: windowMinutes,
                 resetsAt: weeklyResetTimestamp
             ),
             credits: CreditsSnapshot(hasCredits: true, unlimited: false, balance: nil),
@@ -158,7 +174,7 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
 
     private func makeSample(
         at capturedAt: Date,
-        weeklyUsedPercent: Double,
+        usedPercent: Double,
         weeklyReset: Date,
         fiveHourReset: Date
     ) -> QuotaSample {
@@ -166,12 +182,12 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
             capturedAt: capturedAt,
             limitId: limitId,
             limitName: limitName,
-            weeklyUsedPercent: weeklyUsedPercent,
-            weeklyWindowMinutes: weeklyWindowMinutes,
-            weeklyResetsAt: weeklyReset,
-            fiveHourUsedPercent: fiveHourUsedPercent,
-            fiveHourWindowMinutes: 300,
-            fiveHourResetsAt: fiveHourReset,
+            usedPercent: usedPercent,
+            windowMinutes: windowMinutes,
+            resetsAt: weeklyReset,
+            primaryUsedPercent: primaryUsedPercent,
+            primaryWindowMinutes: 300,
+            primaryResetsAt: fiveHourReset,
             planType: planType,
             rateLimitReachedType: nil
         )
@@ -181,12 +197,18 @@ public struct DemoQuotaData: Decodable, Equatable, Sendable {
 public struct DemoQuotaSamplePoint: Decodable, Equatable, Sendable {
     public let offsetMinutes: Int
     public let offsetSeconds: Int?
-    public let weeklyUsedPercent: Double
+    public let usedPercent: Double
 
-    public init(offsetMinutes: Int, offsetSeconds: Int? = nil, weeklyUsedPercent: Double) {
+    private enum CodingKeys: String, CodingKey {
+        case offsetMinutes = "offsetMinutes"
+        case offsetSeconds = "offsetSeconds"
+        case usedPercent = "weeklyUsedPercent"
+    }
+
+    public init(offsetMinutes: Int, offsetSeconds: Int? = nil, usedPercent: Double) {
         self.offsetMinutes = offsetMinutes
         self.offsetSeconds = offsetSeconds
-        self.weeklyUsedPercent = weeklyUsedPercent
+        self.usedPercent = usedPercent
     }
 
     var timeOffsetSeconds: Int {

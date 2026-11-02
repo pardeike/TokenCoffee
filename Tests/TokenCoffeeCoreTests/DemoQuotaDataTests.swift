@@ -1,3 +1,4 @@
+import TokenEspresso
 import XCTest
 @testable import TokenCoffeeCore
 
@@ -14,10 +15,10 @@ final class DemoQuotaDataTests: XCTestCase {
         let fiveHour = try XCTUnwrap(scenario.snapshot.primary)
         let resetDate = try XCTUnwrap(weekly.resetDate)
         let firstSample = try XCTUnwrap(scenario.samples.first)
-        let weeklyWindowSeconds = TimeInterval(fixture.weeklyWindowMinutes * 60)
+        let weeklyWindowSeconds = TimeInterval(fixture.windowMinutes * 60)
         let windowStart = resetDate.addingTimeInterval(-weeklyWindowSeconds)
 
-        XCTAssertEqual(weekly.windowDurationMins, fixture.weeklyWindowMinutes)
+        XCTAssertEqual(weekly.windowDurationMins, fixture.windowMinutes)
         XCTAssertEqual(now.timeIntervalSince(windowStart), TimeInterval(elapsedWindowSeconds), accuracy: 0.001)
         XCTAssertEqual(resetDate.timeIntervalSince(now), weeklyWindowSeconds - TimeInterval(elapsedWindowSeconds), accuracy: 0.001)
         XCTAssertEqual(
@@ -31,16 +32,16 @@ final class DemoQuotaDataTests: XCTestCase {
         XCTAssertEqual(weekly.usedPercent, 72, accuracy: 0.001)
         XCTAssertEqual(fiveHour.usedPercent, 45, accuracy: 0.001)
 
-        let projection = QuotaProjectionEngine.make(
+        let projection = UsagePredictionEngine.evaluate(
             snapshot: scenario.snapshot,
             samples: scenario.samples,
             now: scenario.now
-        )
+        ).projection
         let forecast = try XCTUnwrap(projection.cycleRunForecast)
 
-        XCTAssertEqual(forecast.lowProjectedWeeklyUsedPercentAtReset, 89.893, accuracy: 0.001)
-        XCTAssertEqual(forecast.highProjectedWeeklyUsedPercentAtReset, 157.887, accuracy: 0.001)
-        XCTAssertGreaterThan(forecast.highProjectedWeeklyUsedPercentAtReset - forecast.lowProjectedWeeklyUsedPercentAtReset, 60)
+        XCTAssertEqual(forecast.lowProjectedUsedPercentAtReset, 89.893, accuracy: 0.001)
+        XCTAssertEqual(forecast.highProjectedUsedPercentAtReset, 157.887, accuracy: 0.001)
+        XCTAssertGreaterThan(forecast.highProjectedUsedPercentAtReset - forecast.lowProjectedUsedPercentAtReset, 60)
         let firstHighSegment = try XCTUnwrap(forecast.highLineSegments.first)
         XCTAssertEqual(firstHighSegment.kind, .projectedIdle)
         XCTAssertEqual(firstHighSegment.startDate, scenario.now)

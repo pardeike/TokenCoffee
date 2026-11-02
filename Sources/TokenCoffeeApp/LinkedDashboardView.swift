@@ -1,3 +1,4 @@
+import TokenEspresso
 import AppKit
 import SwiftUI
 import TokenCoffeeCore
@@ -36,7 +37,7 @@ struct LinkedDashboardView: View {
                                 let stale = diagram.isCached || model.errors[diagram.accountID] != nil || Date().timeIntervalSince(diagram.capturedAt) > 660
                                 UsageTileView(title: predictor.name, provider: model.provider(diagram), snapshot: diagram.snapshot,
                                     samples: diagram.samples,
-                                    projection: QuotaProjectionEngine.make(snapshot: diagram.snapshot, samples: diagram.samples, now: Date()),
+                                    projection: UsagePredictionEngine.evaluate(snapshot: diagram.snapshot, samples: diagram.samples, now: Date()).projection,
                                     now: Date(), kind: tile.kind,
                                     status: diagram.warning ?? (stale ? "Stale · " + diagram.capturedAt.formatted(date: .omitted, time: .shortened) : nil),
                                     prominent: geometry.layout.followsActivity && tile.id == geometry.primary,

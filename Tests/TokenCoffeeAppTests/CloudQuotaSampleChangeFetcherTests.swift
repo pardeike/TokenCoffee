@@ -1,3 +1,4 @@
+import TokenEspresso
 import CloudKit
 import XCTest
 @testable import Token_Coffee
@@ -198,9 +199,9 @@ final class CloudQuotaSampleChangeFetcherTests: XCTestCase {
 
     private func sample(_ index: Int) -> QuotaSample {
         QuotaSample(capturedAt: Date(timeIntervalSince1970: TimeInterval(index * 60)),
-                    limitId: "codex", limitName: nil, weeklyUsedPercent: 12, weeklyWindowMinutes: 10_080,
-                    weeklyResetsAt: Date(timeIntervalSince1970: 604_800), fiveHourUsedPercent: nil,
-                    fiveHourWindowMinutes: nil, fiveHourResetsAt: nil, planType: "pro", rateLimitReachedType: nil)
+                    limitId: "codex", limitName: nil, usedPercent: 12, windowMinutes: 10_080,
+                    resetsAt: Date(timeIntervalSince1970: 604_800), primaryUsedPercent: nil,
+                    primaryWindowMinutes: nil, primaryResetsAt: nil, planType: "pro", rateLimitReachedType: nil)
     }
 
     private func page(_ index: Int, moreComing: Bool, samples: [QuotaSample] = [],
