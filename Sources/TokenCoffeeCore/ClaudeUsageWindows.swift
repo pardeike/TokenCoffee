@@ -12,6 +12,7 @@ public struct ClaudeUsageDiagram: Codable, Equatable, Sendable, Identifiable {
 public struct ClaudeUsageReading: Equatable, Sendable {
     public let session: RateLimitWindow?
     public let diagrams: [ClaudeUsageDiagram]
+    public let extraUsageBudget: ExtraUsageBudget?
 
     public static func decode(_ data: Data) throws -> Self {
         struct Response: Decodable {
@@ -33,6 +34,27 @@ public struct ClaudeUsageReading: Equatable, Sendable {
             let limits: [Limit]?
         }
         let response = try JSONDecoder().decode(Response.self, from: data)
+        // Optional billing data must not make valid allowance windows unreadable.
+        struct BillingResponse: Decodable {
+            struct ExtraUsage: Decodable {
+                let is_enabled: Bool?
+                let monthly_limit: Decimal?
+                let used_credits: Decimal?
+                let currency: String?
+            }
+            let extra_usage: ExtraUsage?
+        }
+        let extra = try? JSONDecoder().decode(BillingResponse.self, from: data).extra_usage
+        let budget: ExtraUsageBudget?
+        if let extra, extra.is_enabled == true,
+           let limit = extra.monthly_limit, !limit.isNaN, limit > 0,
+           let used = extra.used_credits, !used.isNaN, used >= 0 {
+            // OAuth extra_usage amounts use cents. Missing currency means USD.
+            let currency = extra.currency?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? "USD"
+            budget = Locale.commonISOCurrencyCodes.contains(currency)
+                ? ExtraUsageBudget(remainingAmount: max(0, limit - used) / 100, currencyCode: currency)
+                : nil
+        } else { budget = nil }
         func percent(_ value: Double) throws -> Double {
             guard value.isFinite, (0...100).contains(value) else { throw Failure.invalidPercent }
             return value
@@ -75,7 +97,7 @@ public struct ClaudeUsageReading: Equatable, Sendable {
                 resetsAt: try date(response.five_hour?.resets_at).map { Int($0.timeIntervalSince1970.rounded(.up)) })
         } else { session = nil }
         guard !diagrams.isEmpty || session != nil else { throw Failure.noDiagrams }
-        return Self(session: session, diagrams: diagrams)
+        return Self(session: session, diagrams: diagrams, extraUsageBudget: budget)
     }
 
     public enum Failure: Error { case invalidPercent, invalidReset, duplicateScope, noDiagrams }

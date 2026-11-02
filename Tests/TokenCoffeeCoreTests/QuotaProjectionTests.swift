@@ -2,6 +2,26 @@ import XCTest
 @testable import TokenCoffeeCore
 
 final class QuotaProjectionTests: XCTestCase {
+    func testReachedLimitHasNoForecastButKeepsHistoryWindowAndReset() {
+        let reset = Date(timeIntervalSince1970: 2_000_000)
+        let now = reset.addingTimeInterval(-86_400)
+        let history = [
+            sample(at: now.addingTimeInterval(-3_600), usedPercent: 90, reset: reset),
+            sample(at: now, usedPercent: 100, reset: reset)
+        ]
+        for used in [100.0, 105.0] {
+            let projection = QuotaProjectionEngine.make(snapshot: snapshot(usedPercent: used, reset: reset), samples: history, now: now)
+            XCTAssertNil(projection.projectedWeeklyUsedPercentAtReset)
+            XCTAssertNil(projection.cycleRunForecast)
+            XCTAssertEqual(projection.currentWeeklyUsedPercent, used)
+            XCTAssertEqual(projection.weeklyResetDate, reset)
+            XCTAssertNotNil(projection.weeklyWindowStartDate)
+            XCTAssertEqual(projection.paceState, .slowDown)
+        }
+        let belowLimit = QuotaProjectionEngine.make(snapshot: snapshot(usedPercent: 99.9, reset: reset), samples: history, now: now)
+        XCTAssertNotNil(belowLimit.projectedWeeklyUsedPercentAtReset)
+    }
+
     func testFallbackProjectionUsesElapsedWindowFraction() {
         let start = Date(timeIntervalSince1970: 1_000)
         let reset = start.addingTimeInterval(10_080 * 60)

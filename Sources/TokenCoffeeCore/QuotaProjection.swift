@@ -172,7 +172,7 @@ public enum QuotaProjectionEngine {
                 projectedWeeklyUsedPercentAtReset: nil,
                 weeklyResetDate: weekly.resetDate,
                 weeklyWindowStartDate: nil,
-                paceState: .watch
+                paceState: current >= 100 ? .slowDown : .watch
             )
         }
 
@@ -182,6 +182,17 @@ public enum QuotaProjectionEngine {
         let remaining = max(0, resetDate.timeIntervalSince(now))
         let elapsedFraction = duration > 0 ? elapsed / duration : 0
         let ideal = elapsedFraction * 100
+
+        if current >= 100 {
+            return QuotaProjection(
+                currentWeeklyUsedPercent: current,
+                idealWeeklyUsedPercent: ideal,
+                projectedWeeklyUsedPercentAtReset: nil,
+                weeklyResetDate: resetDate,
+                weeklyWindowStartDate: startDate,
+                paceState: .slowDown
+            )
+        }
 
         let currentWindowSamples = currentWindowSamples(
             snapshot: snapshot,

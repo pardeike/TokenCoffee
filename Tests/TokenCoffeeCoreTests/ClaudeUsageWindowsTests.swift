@@ -2,6 +2,42 @@ import XCTest
 @testable import TokenCoffeeCore
 
 final class ClaudeUsageWindowsTests: XCTestCase {
+    func testExtraUsageBudgetUsesCentsAndFollowsEveryScopeOfItsAccount() throws {
+        let json = liveShape.dropLast() + #", "extra_usage":{"is_enabled":true,"monthly_limit":5000,"used_credits":1234.5,"currency":"USD"}}"#
+        let reading = try ClaudeUsageReading.decode(Data(json.utf8))
+        let budget = try XCTUnwrap(reading.extraUsageBudget)
+        XCTAssertEqual(budget.remainingAmount, Decimal(string: "37.655"))
+        XCTAssertEqual(budget.currencyCode, "USD")
+        let charts = LinkedUsageService.claudeSnapshots(reading, plan: nil)
+        XCTAssertTrue(charts.allSatisfy { $0.2.extraUsageBudget == budget })
+        XCTAssertTrue(charts.allSatisfy { $0.2.credits == nil }, "A spending cap is not a prepaid balance")
+        let cached = try JSONDecoder().decode(RateLimitSnapshot.self, from: JSONEncoder().encode(charts[0].2))
+        XCTAssertEqual(cached.extraUsageBudget, budget)
+    }
+
+    func testMissingDisabledOrMalformedExtraUsageDoesNotHideAllowance() throws {
+        let values = ["null", "false", #"{"is_enabled":false,"monthly_limit":5000,"used_credits":0}"#,
+            #"{"is_enabled":true,"monthly_limit":null,"used_credits":20}"#,
+            #"{"is_enabled":true,"monthly_limit":5000}"#,
+            #"{"is_enabled":true,"monthly_limit":"invalid","used_credits":0}"#,
+            #"{"is_enabled":true,"monthly_limit":5000,"used_credits":-1}"#,
+            #"{"is_enabled":true,"monthly_limit":5000,"used_credits":0,"currency":"invalid"}"#]
+        for value in values {
+            let json = #"{"seven_day":{"utilization":100},"extra_usage":\#(value)}"#
+            let reading = try ClaudeUsageReading.decode(Data(json.utf8))
+            XCTAssertEqual(reading.diagrams.first?.usedPercent, 100)
+            XCTAssertNil(reading.extraUsageBudget, value)
+        }
+        XCTAssertNil(try ClaudeUsageReading.decode(Data(liveShape.utf8)).extraUsageBudget)
+    }
+
+    func testExtraUsageClampsOverspendAndDefaultsMissingCurrencyToUSD() throws {
+        let json = #"{"five_hour":{"utilization":100},"extra_usage":{"is_enabled":true,"monthly_limit":5000,"used_credits":5100}}"#
+        let reading = try ClaudeUsageReading.decode(Data(json.utf8))
+        XCTAssertEqual(reading.extraUsageBudget?.remainingAmount, 0)
+        XCTAssertEqual(reading.extraUsageBudget?.currencyCode, "USD")
+    }
+
     private let liveShape = #"{"five_hour":{"utilization":100,"resets_at":"2026-09-13T23:00:00.439938+00:00"},"seven_day":{"utilization":26,"resets_at":"2026-09-19T22:00:00.439961+00:00"},"limits":[{"kind":"session","group":"session","percent":100,"is_active":true,"scope":null},{"kind":"weekly_all","group":"weekly","percent":26,"is_active":false,"scope":null},{"kind":"weekly_scoped","group":"weekly","percent":41,"resets_at":"2026-09-19T22:00:00.440152+00:00","is_active":false,"scope":{"model":{"id":null,"display_name":"Fable"}}}]}"#
 
     func testLiveFableShapeDoesNotConfuseActiveWithAvailable() throws {

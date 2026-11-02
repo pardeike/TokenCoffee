@@ -4,6 +4,62 @@ import TokenCoffeeCore
 @testable import Token_Coffee
 
 final class LinkedDashboardTests: XCTestCase {
+    @MainActor func testCreditBalanceAppearsOnlyWhenSelectedAllowanceReachesItsLimit() {
+        let credits = CreditsSnapshot(hasCredits: true, unlimited: false, balance: "59883.8232640000")
+        for used in [0.0, 99.9, 100.0, 105.0] {
+            let tile = balanceTile(used: used, credits: credits)
+            XCTAssertEqual(tile.remainingBalance != nil, used >= 100)
+            XCTAssertEqual(tile.estimate == nil, used >= 100)
+            if let balance = tile.remainingBalance {
+                XCTAssertEqual(balance.amount, Decimal(string: "59883.823264")!.formatted(.number.precision(.fractionLength(0))))
+                XCTAssertEqual(balance.caption, "credits left")
+            }
+        }
+    }
+
+    @MainActor func testUnavailableCreditBalanceDoesNotBecomeZeroAndUnlimitedIsExplicit() {
+        for raw in [nil, "", "garbage", "12credits", "NaN", "-1"] {
+            let tile = balanceTile(used: 100, credits: CreditsSnapshot(hasCredits: true, unlimited: false, balance: raw))
+            XCTAssertNil(tile.remainingBalance)
+            XCTAssertNil(tile.estimate)
+        }
+        XCTAssertEqual(balanceTile(used: 100, credits: CreditsSnapshot(hasCredits: false, unlimited: false, balance: "0")).remainingBalance?.amount, "0")
+        XCTAssertEqual(balanceTile(used: 100, credits: CreditsSnapshot(hasCredits: true, unlimited: true, balance: nil)).remainingBalance?.amount, "Unlimited")
+    }
+
+    @MainActor func testClaudeSpendingBudgetAppearsOnlyAtLimitWithItsOwnLabel() {
+        let budget = ExtraUsageBudget(remainingAmount: Decimal(string: "37.65")!, currencyCode: "USD")
+        let tile = balanceTile(used: 100, credits: nil, budget: budget)
+        XCTAssertEqual(tile.remainingBalance?.amount, budget.remainingAmount.formatted(.currency(code: "USD").precision(.fractionLength(0))))
+        XCTAssertEqual(tile.remainingBalance?.caption, "extra usage left")
+        XCTAssertNil(tile.estimate)
+        XCTAssertNil(balanceTile(used: 99, credits: nil, budget: budget).remainingBalance)
+        XCTAssertNil(balanceTile(used: 100, credits: nil).remainingBalance)
+    }
+
+    @MainActor func testBalancesKeepFractionsOnlyAtTenOrBelow() {
+        let cases = [("0", "0"), ("0.25", "0.25"), ("9.87", "9.87"), ("10", "10"),
+            ("10.01", "10"), ("11.75", "12"), ("59883.823264", "59884")]
+        for (raw, displayed) in cases {
+            let amount = Decimal(string: raw)!
+            let expected = Decimal(string: displayed)!
+            let codex = balanceTile(used: 100, credits: CreditsSnapshot(hasCredits: true, unlimited: false, balance: raw))
+            XCTAssertEqual(codex.remainingBalance?.amount, expected.formatted(.number.precision(.fractionLength(0...2))))
+            let claude = balanceTile(used: 100, credits: nil, budget: ExtraUsageBudget(remainingAmount: amount, currencyCode: "USD"))
+            XCTAssertEqual(claude.remainingBalance?.amount, expected.formatted(.currency(code: "USD").precision(.fractionLength(0...2))))
+        }
+    }
+
+    @MainActor private func balanceTile(used: Double, credits: CreditsSnapshot?, budget: ExtraUsageBudget? = nil) -> UsageTileView {
+        let snapshot = RateLimitSnapshot(limitId: "test", limitName: nil,
+            primary: RateLimitWindow(usedPercent: 100, windowDurationMins: 300, resetsAt: nil),
+            secondary: RateLimitWindow(usedPercent: used, windowDurationMins: 10_080, resetsAt: nil),
+            credits: credits, planType: nil, rateLimitReachedType: nil, extraUsageBudget: budget)
+        return UsageTileView(title: "Allowance", provider: credits == nil ? "Claude" : "Codex", snapshot: snapshot,
+            samples: [], projection: QuotaProjectionEngine.make(snapshot: snapshot, samples: []), now: Date(),
+            kind: .detail, status: nil, prominent: false, inspecting: false)
+    }
+
     func testCloudHistoryKeysSeparateAccountsAndScopes() {
         let personal = LinkedHistoryCloudSync.zoneKey(accountKey: "personal", scope: "general")
         XCTAssertEqual(personal, LinkedHistoryCloudSync.zoneKey(accountKey: "personal", scope: "general"))

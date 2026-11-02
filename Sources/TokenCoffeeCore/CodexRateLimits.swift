@@ -22,6 +22,7 @@ public struct RateLimitSnapshot: Codable, Equatable, Sendable {
     public let credits: CreditsSnapshot?
     public let planType: String?
     public let rateLimitReachedType: String?
+    public let extraUsageBudget: ExtraUsageBudget?
 
     public init(
         limitId: String?,
@@ -30,7 +31,8 @@ public struct RateLimitSnapshot: Codable, Equatable, Sendable {
         secondary: RateLimitWindow?,
         credits: CreditsSnapshot?,
         planType: String?,
-        rateLimitReachedType: String?
+        rateLimitReachedType: String?,
+        extraUsageBudget: ExtraUsageBudget? = nil
     ) {
         self.limitId = limitId
         self.limitName = limitName
@@ -39,6 +41,18 @@ public struct RateLimitSnapshot: Codable, Equatable, Sendable {
         self.credits = credits
         self.planType = planType
         self.rateLimitReachedType = rateLimitReachedType
+        self.extraUsageBudget = extraUsageBudget
+    }
+}
+
+/// Remaining spending allowance, separate from a prepaid credit balance.
+public struct ExtraUsageBudget: Codable, Equatable, Sendable {
+    public let remainingAmount: Decimal
+    public let currencyCode: String
+
+    public init(remainingAmount: Decimal, currencyCode: String) {
+        self.remainingAmount = remainingAmount
+        self.currencyCode = currencyCode
     }
 }
 

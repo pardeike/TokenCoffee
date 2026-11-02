@@ -414,14 +414,15 @@ public actor LinkedUsageService {
         var result: [(String, String, RateLimitSnapshot)] = []
         if let session = reading.session {
             result.append(("session", "5h", RateLimitSnapshot(limitId: "session", limitName: "5h",
-                primary: nil, secondary: session, credits: nil, planType: plan, rateLimitReachedType: nil)))
+                primary: nil, secondary: session, credits: nil, planType: plan, rateLimitReachedType: nil,
+                extraUsageBudget: reading.extraUsageBudget)))
         }
         result += reading.diagrams.map { diagram in
                 (diagram.id, diagram.title, RateLimitSnapshot(limitId: diagram.id, limitName: diagram.title,
                     primary: reading.session,
                     secondary: RateLimitWindow(usedPercent: diagram.usedPercent, windowDurationMins: diagram.windowMinutes,
                         resetsAt: diagram.resetsAt.map { Int($0.timeIntervalSince1970.rounded(.up)) }),
-                    credits: nil, planType: plan, rateLimitReachedType: nil))
+                    credits: nil, planType: plan, rateLimitReachedType: nil, extraUsageBudget: reading.extraUsageBudget))
             }
         return result
     }

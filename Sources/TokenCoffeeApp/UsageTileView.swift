@@ -36,19 +36,28 @@ struct UsageTileView: View {
                         Text("\(Int(used))%")
                             .font(.system(size: shallow ? 20 : 28, weight: .semibold, design: .rounded))
                             .foregroundStyle(tint).monospacedDigit()
-                        if kind == .detail, geometry.size.width > 240, !shallow {
+                        if kind == .detail, geometry.size.width > 240, !shallow, let estimate {
                             Text(estimate).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         if shallow { Text(status ?? sessionText).font(.system(size: 11)).foregroundStyle(status == nil ? Color.secondary : Color.orange).lineLimit(1) }
                     }
                 }
-                if kind == .detail && !shallow && geometry.size.width >= 220 {
-                    QuotaGraphView(samples: samples, projection: projection,
-                                   snapshot: snapshot, now: now, historyColor: accent ?? .blue)
-                } else {
-                    UsageSparkline(samples: samples, projection: projection, showForecast: !micro, historyColor: accent ?? .cyan)
+                Group {
+                    if kind == .detail && !shallow && geometry.size.width >= 220 {
+                        QuotaGraphView(samples: samples, projection: projection,
+                                       snapshot: snapshot, now: now, historyColor: accent ?? .blue)
+                    } else {
+                        UsageSparkline(samples: samples, projection: projection, showForecast: !micro, historyColor: accent ?? .cyan)
+                    }
                 }
+                .overlay {
+                    if let balance = remainingBalance {
+                        RemainingBalanceOverlay(amount: balance.amount, caption: balance.caption)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .clipped()
                 if !micro && !shallow {
                     HStack(spacing: 4) {
                         Text(status ?? sessionText)
@@ -69,6 +78,9 @@ struct UsageTileView: View {
             .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.primary.opacity(0.07), lineWidth: 0.5) }
             .clipped()
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(remainingBalance.map { "\(Int(used)) percent used, \($0.amount) \($0.caption)" }
+            ?? "\(Int(used)) percent used")
         .help("\(provider) · \(title), \(Int(used))% allowance used. \(sessionText). \(status ?? ""). \(syncMessage ?? "")")
     }
 
@@ -81,11 +93,63 @@ struct UsageTileView: View {
         return "\(hours)h \(Int(fiveHour))%"
     }
 
-    private var estimate: String {
+    var remainingBalance: (amount: String, caption: String)? {
+        guard used >= 100 else { return nil }
+        if let credits = snapshot.credits {
+            if credits.unlimited { return ("Unlimited", "credits left") }
+            if let raw = credits.balance,
+               raw.range(of: #"^[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil,
+               let balance = Decimal(string: raw, locale: Locale(identifier: "en_US_POSIX")),
+               !balance.isNaN, balance >= 0 {
+                return (balance.formatted(.number.precision(.fractionLength(0...(balance <= 10 ? 2 : 0)))), "credits left")
+            }
+        }
+        if let budget = snapshot.extraUsageBudget {
+            return (budget.remainingAmount.formatted(.currency(code: budget.currencyCode)
+                .precision(.fractionLength(0...(budget.remainingAmount <= 10 ? 2 : 0)))), "extra usage left")
+        }
+        return nil
+    }
+
+    var estimate: String? {
+        guard used < 100 else { return nil }
         if let forecast = projection.cycleRunForecast {
             return "estimate \(Int(forecast.lowProjectedWeeklyUsedPercentAtReset))–\(Int(forecast.highProjectedWeeklyUsedPercentAtReset))%"
         }
         return projection.projectedWeeklyUsedPercentAtReset.map { "estimate \(Int($0))%" } ?? "Collecting history"
+    }
+}
+
+private struct RemainingBalanceOverlay: View {
+    let amount: String
+    let caption: String
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                Color.black.opacity(0.5)
+                if geometry.size.height < 44 {
+                    HStack(alignment: .firstTextBaseline, spacing: 3) {
+                        Text(amount).font(.system(size: 12, weight: .semibold, design: .rounded))
+                        Text(caption).font(.system(size: 9))
+                    }
+                    .padding(.horizontal, 3)
+                } else {
+                    VStack(spacing: 2) {
+                        Text(amount)
+                            .font(.system(size: min(36, max(16, geometry.size.height * 0.3)), weight: .semibold, design: .rounded))
+                        Text(caption).font(.system(size: min(13, max(9, geometry.size.height * 0.16))))
+                    }
+                    .padding(4)
+                }
+            }
+            .foregroundStyle(.white)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(amount) \(caption)")
     }
 }
 
@@ -132,6 +196,6 @@ private struct UsageSparkline: View {
                 context.stroke(forecast, with: .color(estimate > 100 ? .orange : .green), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
             }
         }
-        .accessibilityLabel("Usage history and forecast")
+        .accessibilityLabel(projection.projectedWeeklyUsedPercentAtReset == nil ? "Usage history" : "Usage history and forecast")
     }
 }

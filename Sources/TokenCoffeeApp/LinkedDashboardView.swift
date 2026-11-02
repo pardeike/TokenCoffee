@@ -46,7 +46,6 @@ struct LinkedDashboardView: View {
                                     .onTapGesture { geometry.inspect(tile.id) }
                                     .accessibilityElement(children: .combine)
                                     .accessibilityLabel(model.provider(diagram) + " · " + predictor.name)
-                                    .accessibilityValue("\(Int(diagram.snapshot.secondary?.usedPercent ?? 0)) percent used")
                                     .accessibilityAddTraits(.isButton)
                                     .accessibilityAction { geometry.inspect(tile.id) }
                                     .offset(x: tile.frame.minX, y: tile.frame.minY)
