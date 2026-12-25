@@ -175,7 +175,7 @@ struct ClaudeAccountOAuth: Sendable {
         catch ClaudeOAuthError.invalidCode { throw LinkedAccountError.invalidCode }
         catch ClaudeOAuthError.expiredAuthorization { throw LinkedAccountError.expiredLogin }
         catch ClaudeOAuthError.invalidResponse { throw LinkedAccountError.invalidResponse }
-        catch let ClaudeOAuthError.httpStatus(status) { throw LinkedAccountError.http(status) }
+        catch let failure as ClaudeHTTPFailure { throw LinkedAccountError.http(failure.statusCode) }
     }
 }
 

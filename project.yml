@@ -30,7 +30,7 @@ settings:
 packages:
   TokenEspresso:
     url: https://github.com/pardeike/TokenEspresso.git
-    exactVersion: 1.0.0
+    exactVersion: 1.1.1
 targets:
   TokenCoffeeCore:
     type: framework
@@ -111,7 +111,7 @@ targets:
         ENABLE_RESOURCE_ACCESS_PRINTING: NO
         ENABLE_RESOURCE_ACCESS_USB: NO
         CURRENT_PROJECT_VERSION: "0"
-        MARKETING_VERSION: "1.2.1"
+        MARKETING_VERSION: "1.2.2"
         PRODUCT_NAME: Token Coffee
         PRODUCT_BUNDLE_IDENTIFIER: com.pardeike.TokenCoffee
         PROVISIONING_PROFILE_SPECIFIER: ""

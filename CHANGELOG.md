@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- Follow a usage limit that the provider resets early. The chart shows the drop, and the forecast still knows the whole week.
+- Show the remaining credits or extra usage when a subscription limit is reached.
+
 ## 1.2.1
 
 - Place blackout covers correctly on secondary monitors, including displays to the left of the main monitor.

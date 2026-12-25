@@ -285,6 +285,40 @@ final class LinkedAccountManagementTests: XCTestCase {
         XCTAssertTrue(restored.first?.isCached == true)
     }
 
+    @MainActor func testAllowanceGivenBackInsideItsWindowReplacesTheLevelAndKeepsTheHistory() async throws {
+        let clock = AccountReviewClock()
+        let reference = LinkedCredentialReference(provider: .claude, id: UUID())
+        let account = ProbeAccount(id: UUID(), provider: .claude, name: "Personal", identity: Self.identity, credentialID: reference.id)
+        let directory = try root([account])
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let secrets = TestAccountSecrets()
+        try secrets.write(JSONEncoder().encode(ClaudeAccountCredential(accessToken: "test", refreshToken: "test", expiresAt: .distantFuture)), for: reference)
+        let reset = clock.date.addingTimeInterval(100_000)
+        let snapshot = RateLimitSnapshot(limitId: "general", limitName: "General", primary: nil,
+            secondary: RateLimitWindow(usedPercent: 52, windowDurationMins: 10_080, resetsAt: Int(reset.timeIntervalSince1970)),
+            credits: nil, planType: nil, rateLimitReachedType: nil)
+        let hash = SHA256.hash(data: Data("general".utf8)).map { String(format: "%02x", $0) }.joined()
+        let store = QuotaSampleStore(fileURL: directory.appendingPathComponent("diagram-history/\(account.id.uuidString)/\(hash).jsonl"))
+        try store.write([-2_400.0, -1_200.0].compactMap { QuotaSample(snapshot: snapshot, capturedAt: clock.date.addingTimeInterval($0)) })
+        let sameReset = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: reset.timeIntervalSince1970.rounded(.down)))
+        let http = TestAccountHTTP([0, 2, 3].flatMap {
+            [(200, Self.profile), (200, "{\"seven_day\":{\"utilization\":\($0),\"resets_at\":\"\(sameReset)\"}}")]
+        })
+        let service = try LinkedUsageService(root: directory, secrets: secrets, http: http, now: { clock.date })
+        for _ in 0..<2 {
+            let pending = try await service.refresh(account.id)
+            XCTAssertEqual(pending.first?.snapshot.secondary?.usedPercent, 52)
+            XCTAssertNotNil(pending.first?.warning)
+            clock.advance(300)
+        }
+        let accepted = try await service.refresh(account.id)
+        XCTAssertEqual(accepted.first?.snapshot.secondary?.usedPercent, 3)
+        XCTAssertNil(accepted.first?.warning)
+        XCTAssertEqual(accepted.first?.samples.map(\.usedPercent), [52, 52, 0, 2, 3])
+        let restored = await (try LinkedUsageService(root: directory, secrets: secrets, http: TestAccountHTTP([]))).cachedDiagrams()
+        XCTAssertEqual(restored.first?.snapshot.secondary?.usedPercent, 3)
+    }
+
     @MainActor func testPendingLoginPausesOnlyItsTargetAndExpiresWithoutCommitting() async throws {
         let clock = AccountReviewClock()
         let target = ProbeAccount(id: UUID(), provider: .claude, name: "Reconnect", identity: "other:member", requiresSignIn: true)
